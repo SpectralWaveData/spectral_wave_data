@@ -2,18 +2,20 @@
 Test spectra_wave_shape_2 against analytical fields evaluated by sympy
 """
 
-import sys, os
-import math, cmath
+import sys
+import os
+import math
 
 import pytest
 import numpy as np
 
 import shape_6
 import corsys
-import tfun
 
 from spectral_wave_data import SpectralWaveData
 from spectral_wave_data.tools import airy
+from test_utils import should_run_quick_tests
+
 
 assert sys.version_info > (3, 4)
 
@@ -107,11 +109,12 @@ ys = [0.0, -5.2]         # application y-positions for evaluation
 zs = [0.0, -2.3, 3.7]    # application z-positions for evaluation
 ts = [0.0, 15.2]         # application time
 
+@pytest.mark.skipif(should_run_quick_tests(), reason="Skip shape 6 in quick checks")
 def test_waves(make_waves):
     swd_anal, swd_num = make_waves
+    quick_check = should_run_quick_tests()
 
     for t in ts:
-
         swd_num.update_time(t)
 
         for x in xs:
@@ -121,6 +124,9 @@ def test_waves(make_waves):
                     phi_anal = swd_anal.phi(x, y, z, t)
                     phi_num = swd_num.phi(x, y, z)
                     assert math.isclose(phi_anal, phi_num, rel_tol=1e-04, abs_tol=1e-04)
+
+                    if quick_check:
+                        continue
 
                     stream_anal = swd_anal.stream(x, y, z, t)
                     stream_num = swd_num.stream(x, y, z)
