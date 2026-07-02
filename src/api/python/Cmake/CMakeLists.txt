@@ -1,6 +1,6 @@
 # Build SpectralWaveData library for Python package
 
-cmake_minimum_required(VERSION 3.4.1)
+cmake_minimum_required(VERSION 3.18)
 
 set(LIB SpectralWaveData)
 
@@ -17,7 +17,7 @@ set(CMAKE_BUILD_TYPE Release)
 
 set(DIR_SRC_API_F ../../fortran)
 set(DIR_SRC_API_C ../../c)
-set(DIR_SRC_API_PY ..)
+set(DIR_SRC_API_PY .)
 
 include(${DIR_SRC_API_F}/Cmake/core_files.cmake)
 

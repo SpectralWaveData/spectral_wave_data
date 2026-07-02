@@ -2,8 +2,10 @@
 Test spectra_wave_shape_4 impl=2 for update_time
 """
 
-import sys, os
-import math, cmath
+import sys
+import os
+import math
+
 import numpy as np
 
 import pytest
@@ -12,8 +14,9 @@ import shape_4
 import corsys
 import tfun
 
-from spectral_wave_data import SpectralWaveData, SwdError, SwdFileCantOpenError, \
-      SwdFileBinaryError, SwdFileDataError, SwdInputValueError, SwdAllocateError
+from spectral_wave_data import SpectralWaveData, SwdFileDataError, SwdInputValueError
+from test_utils import should_run_quick_tests
+
 
 assert sys.version_info > (3, 4)
 
@@ -96,6 +99,7 @@ def make_waves(request, tmp_path_factory):
     swd_num_fail.close()
 
 
+@pytest.mark.skipif(should_run_quick_tests(), reason="Skip shape 4 in quick checks")
 def test_waves(make_waves):
     swd_anal, swd_num, swd_num_fail = make_waves
 
