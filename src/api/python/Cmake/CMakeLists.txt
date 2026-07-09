@@ -1,6 +1,7 @@
 # Build SpectralWaveData library for Python package
 
-cmake_minimum_required(VERSION 3.4.1)
+# CMake version must be at least 3.15 for the CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded to work
+cmake_minimum_required(VERSION 3.15)
 
 set(LIB SpectralWaveData)
 
@@ -17,7 +18,7 @@ set(CMAKE_BUILD_TYPE Release)
 
 set(DIR_SRC_API_F ../../fortran)
 set(DIR_SRC_API_C ../../c)
-set(DIR_SRC_API_PY ..)
+set(DIR_SRC_API_PY .)
 
 include(${DIR_SRC_API_F}/Cmake/core_files.cmake)
 
@@ -29,4 +30,3 @@ set(SRC_API_F
 
 add_library(${LIB} SHARED ${SRC_API_F})
 target_include_directories(${LIB} INTERFACE ${DIR_SRC_API_C})
-
