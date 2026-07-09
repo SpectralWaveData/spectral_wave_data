@@ -112,6 +112,15 @@ The binary stream in the SWD file is outlined in the following pseudo code:
       do i = 1, n
           amp(i), kw(i), gam(i), phs(n)
       end do
+   case(7)
+      n, dk, d, zref, nlayers, sig(1), sig(2), ..., sig(nlayers)
+      do i = 1, nsteps
+          h(0), h(1), ..., h(n)
+          c_1(0), c_1(1), ..., c_1(n)
+          c_2(0), c_2(1), ..., c_2(n)
+          ...
+          c_nlayers(0), c_nlayers(1), ..., c_nlayers(n)
+      end do
    end select
 
 where
@@ -288,4 +297,27 @@ where
      - float
      - 4
      - Wave phase :math:`\delta_j` (rad) for Airy model (shp=6).
+   * - zref
+     - float
+     - 4
+     - | Constant z-position of the lowest :math:`\sigma`-layer (``sig(1) = 0``,
+       | :math:`\sigma = 0`) for shape class 7.  Lies safely below all wave troughs,
+       | typically :math:`z_\text{ref} \approx -3H_s`.
+   * - nlayers
+     - int
+     - 4
+     - Number of tabulated :math:`\sigma`-layers for shape class 7.  (``nlayers`` :math:`\geq 2`)
+   * - sig(1), sig(2), ..., sig(nlayers)
+     - float
+     - 4
+     - | Tabulated :math:`\sigma`-positions of the ``nlayers`` layers for shape class 7.
+       | Must satisfy ``sig(1) = 0`` (bottom, :math:`z = z_\text{ref}`) and
+       | ``sig(nlayers) = 1`` (surface, :math:`z = \zeta`).
+   * - c_1(), c_2(), ..., c_nlayers()
+     - complex
+     - 4+4
+     - | Spectral velocity-potential amplitudes for shape class 7 (real and imaginary part),
+       | one array per :math:`\sigma`-layer, ``nlayers`` layers in total.
+       | ``c_1()`` is the **bottom** layer (:math:`\sigma=0`, flat at ``z = zref``);
+       | ``c_nlayers()`` is the **surface** layer (:math:`\sigma=1`, following the free surface).
 
