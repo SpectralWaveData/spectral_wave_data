@@ -1,29 +1,35 @@
-# -*- coding: utf-8 -*-
-    
 """
-:platform: Linux, Windows, python 2.7 and 3.x
+:platform: Linux, Windows, Python and 3.x
 :synopsis: Create an SWD file using shape = 6 (Airy waves)
 
-Author  - Jens Bloch Helmers, DNVGL
+Author  - Jens Bloch Helmers, DNV
 Created - 2019-11-17
 """
 
-from __future__ import division
-from __future__ import absolute_import
-from __future__ import print_function
-from __future__ import unicode_literals
-
 from struct import pack, unpack
 from datetime import datetime
+
 import numpy as np
-import sys
-
-__all__ = ['write_swd', 'omega2kwave', 'get_components']
 
 
-def write_swd(path, amps, dirs, phases, kwaves=None, Twaves=None,
-              omegas=None, Lwaves=None, depth=-1.0, grav=9.81,
-              Lscale=1.0, is_deg_dirs=True, is_deg_phases=True):
+__all__ = ["write_swd", "omega2kwave", "get_components"]
+
+
+def write_swd(
+    path,
+    amps,
+    dirs,
+    phases,
+    kwaves=None,
+    Twaves=None,
+    omegas=None,
+    Lwaves=None,
+    depth=-1.0,
+    grav=9.81,
+    Lscale=1.0,
+    is_deg_dirs=True,
+    is_deg_phases=True,
+):
     """Creates a SWD file of Airy wave components (shape 6).
 
     One and only one of the sequences `kwaves`, `Twaves`,
@@ -74,22 +80,25 @@ def write_swd(path, amps, dirs, phases, kwaves=None, Twaves=None,
 
     """
 
-    prog = 'spectral_wave_data.tools.airy'
+    prog = "spectral_wave_data.tools.airy"
     dtim = datetime.now().strftime("%Y:%m:%d %H:%M:%S")
-    wave_generator_data = str({'path': path,
-                               'amps': amps,
-                               'dirs': dirs,
-                               'phases': phases,
-                               'kwaves': kwaves,
-                               'omegas': omegas,
-                               'Twaves': Twaves,
-                               'Lwaves': Lwaves,
-                               'depth' : depth,
-                               'grav': grav,
-                               'Lscale': Lscale,
-                               'is_deg_dirs': is_deg_dirs,
-                               'is_deg_phases': is_deg_phases,
-                               })
+    wave_generator_data = str(
+        {
+            "path": path,
+            "amps": amps,
+            "dirs": dirs,
+            "phases": phases,
+            "kwaves": kwaves,
+            "omegas": omegas,
+            "Twaves": Twaves,
+            "Lwaves": Lwaves,
+            "depth": depth,
+            "grav": grav,
+            "Lscale": Lscale,
+            "is_deg_dirs": is_deg_dirs,
+            "is_deg_phases": is_deg_phases,
+        }
+    )
 
     nwaves = len(amps)
     # Convert to wave numbers if not given...
@@ -108,29 +117,31 @@ def write_swd(path, amps, dirs, phases, kwaves=None, Twaves=None,
     if is_deg_phases:
         phases = np.array(phases) * (np.pi / 180.0)
 
-    out = open(path, 'wb')
-    out.write(pack('<f', 37.0221))  # Magic number
-    out.write(pack('<i', 100))  # fmt
-    out.write(pack('<i', 6))  # shp for long-crested constant finite depth
-    out.write(pack('<i', 1))  # amp (both elevation and field data)
-    out.write(pack('<30s', prog.ljust(30).encode('utf-8')))  # prog name
-    out.write(pack('<20s', dtim.ljust(20).encode('utf-8')))  # date
+    out = open(path, "wb")
+    out.write(pack("<f", 37.0221))  # Magic number
+    out.write(pack("<i", 100))  # fmt
+    out.write(pack("<i", 6))  # shp for long-crested constant finite depth
+    out.write(pack("<i", 1))  # amp (both elevation and field data)
+    out.write(pack("<30s", prog.ljust(30).encode("utf-8")))  # prog name
+    out.write(pack("<20s", dtim.ljust(20).encode("utf-8")))  # date
     nid = len(wave_generator_data)
-    out.write(pack('<i', nid))  # length of input file
-    out.write(pack('<{0}s'.format(nid), wave_generator_data.encode('utf-8')))  # Input file
-    out.write(pack('<f', grav))  # acc. of gravity
-    out.write(pack('<f', Lscale))  # lscale
-    out.write(pack('<i', 0))  # nstrip
-    out.write(pack('<i', 0))  # nsteps
-    out.write(pack('<f', -1.0)) # dt
-    out.write(pack('<i', 0))  # order
-    out.write(pack('<i', nwaves))
-    out.write(pack('<f', depth))
+    out.write(pack("<i", nid))  # length of input file
+    out.write(
+        pack("<{0}s".format(nid), wave_generator_data.encode("utf-8"))
+    )  # Input file
+    out.write(pack("<f", grav))  # acc. of gravity
+    out.write(pack("<f", Lscale))  # lscale
+    out.write(pack("<i", 0))  # nstrip
+    out.write(pack("<i", 0))  # nsteps
+    out.write(pack("<f", -1.0))  # dt
+    out.write(pack("<i", 0))  # order
+    out.write(pack("<i", nwaves))
+    out.write(pack("<f", depth))
     for i in range(nwaves):
-        out.write(pack('<f', amps[i]))
-        out.write(pack('<f', kwaves[i]))
-        out.write(pack('<f', dirs[i]))
-        out.write(pack('<f', phases[i]))
+        out.write(pack("<f", amps[i]))
+        out.write(pack("<f", kwaves[i]))
+        out.write(pack("<f", dirs[i]))
+        out.write(pack("<f", phases[i]))
     out.close()
 
 
@@ -165,25 +176,25 @@ def get_components(file_swd):
         Parsing errors when reading
 
     """
-    inp = open(file_swd, 'rb')
+    inp = open(file_swd, "rb")
 
     def get_int():
-        return unpack('<i', inp.read(4))[0]
+        return unpack("<i", inp.read(4))[0]
 
     def get_float():
-        return unpack('<f', inp.read(4))[0]
+        return unpack("<f", inp.read(4))[0]
 
     def get_str(nstr):
-        return unpack('<{0}s'.format(nstr), inp.read(nstr))[0]
+        return unpack("<{0}s".format(nstr), inp.read(nstr))[0]
 
     magic_number = get_float()
-    assert abs(magic_number - 37.0221) < 0.0001, ("Wrong magic number in %" % file_swd)
+    assert abs(magic_number - 37.0221) < 0.0001, "Wrong magic number in %" % file_swd
 
     fmt = get_int()
-    assert fmt == 100, ("Unknown format specifier: %i in file %s" % (fmt, file_swd))
+    assert fmt == 100, "Unknown format specifier: %i in file %s" % (fmt, file_swd)
 
     shp = get_int()
-    assert shp == 6, ("Only shape 6 is supported in this function. (actual shp=%i)" % shp)
+    assert shp == 6, "Only shape 6 is supported in this function. (actual shp=%i)" % shp
 
     amp = get_int()
     prog = get_str(30)
@@ -208,7 +219,6 @@ def get_components(file_swd):
     phases_deg = np.empty(nwaves)
 
     for i in range(nwaves):
-
         amps[i] = get_float()
         kwaves[i] = get_float()
         dirs_deg[i] = get_float() * 180.0 / np.pi
@@ -224,16 +234,18 @@ def get_components(file_swd):
 
     inp.close()
 
-    res = {"n" : nwaves,
-           "depth" : depth,
-           "grav" : grav,
-           "amps" : amps,
-           "kwaves" : kwaves,
-           "omegas" : omegas,
-           "Twaves" : Twaves,
-           "Lwaves" : Lwaves,
-           "dirs_deg" : dirs_deg,
-           "phases_deg" : phases_deg}
+    res = {
+        "n": nwaves,
+        "depth": depth,
+        "grav": grav,
+        "amps": amps,
+        "kwaves": kwaves,
+        "omegas": omegas,
+        "Twaves": Twaves,
+        "Lwaves": Lwaves,
+        "dirs_deg": dirs_deg,
+        "phases_deg": phases_deg,
+    }
 
     return res
 
@@ -272,12 +284,14 @@ def omega2kwave(omega, depth, grav=9.81):
 
     # High accuracy fix point schemes
     if c > 2.5:
+
         def f(y0):
             # y == c/tanh(y)
             # tanh(y) = 1 - eps, Near y=y0 the RHS is almost c.
             # Solve y== c / tanh(y0)
             return c / np.tanh(y0)
     else:
+
         def f(y0):
             # y*(k0 + k1*(y-y0)) == c*(k0 + k1*(y-y0))/tanh(y0)
             # tanh(y0) = k0 + k1*(y-y0) + ...
@@ -295,7 +309,7 @@ def omega2kwave(omega, depth, grav=9.81):
         # using fixed point iteration: y <= c + y - y * tanh(y)
     else:
         # Shallower water...
-        y = np.sqrt(c) * (1.0 + 0.169 * c + 0.031 * c ** 2)
+        y = np.sqrt(c) * (1.0 + 0.169 * c + 0.031 * c**2)
         # using fixed point iteration: y <= sqrt(c * y / tanh(y))
 
     y_prev = -1.0

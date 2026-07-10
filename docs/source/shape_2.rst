@@ -189,3 +189,29 @@ order :math:`q` we apply the following Taylor expansion above the calm free surf
 
 .. math::
    S_j(z) = 1 + \sum_{p=1}^{q-1}\frac{(k_j z)^p}{p!}, \qquad z > 0
+
+
+Free-surface potential (``amp=2``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When the file is written with ``amp=2`` the stored :math:`c_j(t)` coefficients represent
+the velocity potential **evaluated at the instantaneous free surface** rather than the
+cosh-factor propagated value:
+
+.. math::
+
+   \psi(x,t) = \phi(x,\,\zeta(x,t),\,t)
+   = \sum_{j=0}^n \mathcal{Re}\Bigl\{c_j(t)\, X_j(x)\Bigr\}
+
+Note the absence of the depth factor
+:math:`Z_j(z) = \cosh k_j(z+d)\,/\,\cosh k_j d`.
+Sub-surface kinematics are **not** computed via the linear :math:`Z_j(z)` propagation;
+instead, the library runs the H2 operator at each requested time step to transfer
+:math:`\psi` down to a sigma-coordinate grid, then evaluates the kinematics from that
+grid.  See :doc:`amp2_free_surface_potential` for a complete description.
+
+.. seealso::
+
+   :doc:`amp2_free_surface_potential`
+      How to use shape-2 files written with ``amp=2`` (free-surface potential)
+      for nonlinear kinematics via the internal H2 operator.

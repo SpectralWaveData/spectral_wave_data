@@ -1,23 +1,31 @@
-# -*- coding: utf-8 -*-
-    
 """
-:platform: Linux, Windows, python 2.7 and 3.x
+:platform: Linux, Windows, Python 3.x
 :synopsis: Python wrapper for the spectral_wave_data ocean wave model.
 
-Author  - Jens Bloch Helmers, DNVGL
+Author  - Jens Bloch Helmers, DNV
 Created - 2019-08-11
 """
 
-from __future__ import division
-from __future__ import absolute_import
-from __future__ import print_function
-from __future__ import unicode_literals
+import os
+from typing import Union
+from pathlib import Path
 
-__all__ = ['SpectralWaveData', 'SwdError', 'SwdFileCantOpenError',
-           'SwdFileBinaryError', 'SwdFileDataError', 'SwdInputValueError',
-           'SwdAllocateError']
+import numpy as np
+from ctypes import POINTER, c_double, cast
 
-from .swd_c_interface import swdlib, vecswd, vecphi2ndswd, vecelev2ndswd
+from .swd_c_interface import swdlib
+
+
+__all__ = [
+    "SpectralWaveData",
+    "SwdError",
+    "SwdFileCantOpenError",
+    "SwdFileBinaryError",
+    "SwdFileDataError",
+    "SwdInputValueError",
+    "SwdAllocateError",
+    "SwdIsClosedError",
+]
 
 
 class SwdError(Exception):
@@ -44,7 +52,11 @@ class SwdAllocateError(SwdError):
     pass
 
 
-class SpectralWaveData(object):
+class SwdIsClosedError(SwdError):
+    pass
+
+
+class SpectralWaveData:
     """An object of SpectraWaveData is an instance of the SWD ocean wave model.
 
     Raises
@@ -68,13 +80,26 @@ class SpectralWaveData(object):
 
     """
 
-    def __init__(self, file_swd, x0=0.0, y0=0.0, t0=0.0, beta=0.0, rho=1025.0, nsumx=-1,
-                 nsumy=-1, impl=0, ipol=0, norder=0, dc_bias=False):
+    def __init__(
+        self,
+        file_swd: Union[str, bytes, Path],
+        x0: float = 0.0,
+        y0: float = 0.0,
+        t0: float = 0.0,
+        beta: float = 0.0,
+        rho: float = 1025.0,
+        nsumx: int = -1,
+        nsumy: int = -1,
+        impl: int = 0,
+        ipol: int = 0,
+        norder: int = 0,
+        dc_bias: bool = False,
+    ):
         """Constructor
 
         Parameters
         ----------
-        file_swd : str
+        file_swd : str, pathlib.Path, or UTF-8 encoded bytes
             The name of the swd file defining the ocean waves.
         x0, y0 : float, optional
             The origin of the application wave coordinate system relative to the
@@ -130,16 +155,39 @@ class SpectralWaveData(object):
         >>> swd = SpectralWaveData('my_waves.swd', x0=0.0, y0=0.0, t0=0.0, beta=180.0)
 
         """
-        if isinstance(file_swd, (str, bytes)):
-            file_swd = file_swd.encode('ascii')
+        # Before allocation of SWD object
+        self._ctypes_object = None
+
+        if isinstance(file_swd, bytes):
+            # Pre-encoded bytes, suitable for file system access in Fortran
+            path_in_bytes = file_swd
+        elif isinstance(file_swd, (str, Path)):
+            # Convert path-as-string to bytes using the file system's filename encoding
+            # Should end up with something suitable for file system access in Fortran
+            path_in_bytes = os.fsencode(str(file_swd))
         else:
-            msg = "file_swd should be of type str or bytes. type(file_swd)=%s" % type(file_swd)
-            raise SwdInputValueError(msg)
-        self.obj = swdlib.swd_api_allocate(file_swd, x0, y0, t0, beta,
-                                           rho, nsumx, nsumy, impl, ipol, norder, dc_bias)
-        if swdlib.swd_api_error_raised(self.obj):
-            id = swdlib.swd_api_error_get_id(self.obj)
-            msg = swdlib.swd_api_error_get_msg(self.obj).decode()
+            raise SwdInputValueError(
+                f"ERROR: file_swd should be of type str, Path, or bytes. Got {type(file_swd)}"
+            )
+
+        # Allocate the SWD object
+        self._ctypes_object = swdlib.swd_api_allocate(
+            path_in_bytes,
+            x0,
+            y0,
+            t0,
+            beta,
+            rho,
+            nsumx,
+            nsumy,
+            impl,
+            ipol,
+            norder,
+            dc_bias,
+        )
+        if swdlib.swd_api_error_raised(self.ctypes_object):
+            id = swdlib.swd_api_error_get_id(self.ctypes_object)
+            msg = swdlib.swd_api_error_get_msg(self.ctypes_object).decode()
             if id == 1001:
                 raise SwdFileCantOpenError(msg)
             elif id == 1002:
@@ -152,6 +200,15 @@ class SpectralWaveData(object):
                 raise SwdAllocateError(msg)
             else:
                 raise SwdError(msg)
+
+    @property
+    def ctypes_object(self):
+        """
+        Safe access to the ctypes object for this SWD instance.
+        """
+        if self._ctypes_object is None:
+            raise SwdIsClosedError("The SWD object has been closed and cannot be used!")
+        return self._ctypes_object
 
     def __enter__(self):
         """Allow with statement.
@@ -205,11 +262,12 @@ class SpectralWaveData(object):
         >>> swd.update_time(time=73.241)    # Time as defined in the application
 
         """
-        swdlib.swd_api_update_time(self.obj, time)
-        if swdlib.swd_api_error_raised(self.obj):
-            id = swdlib.swd_api_error_get_id(self.obj)
-            msg = swdlib.swd_api_error_get_msg(self.obj).decode()
-            swdlib.swd_api_error_clear(self.obj) # To simplify safe recovery...
+        obj = self.ctypes_object
+        swdlib.swd_api_update_time(obj, time)
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
             if id == 1003:
                 raise SwdFileDataError(msg)
             elif id == 1004:
@@ -241,7 +299,7 @@ class SpectralWaveData(object):
         >>> print("potential at (x,y,z) = ", swd.phi(x,y,z))
 
         """
-        res = swdlib.swd_api_phi(self.obj, x, y, z)
+        res = swdlib.swd_api_phi(self.ctypes_object, x, y, z)
         return res
 
     def stream(self, x, y, z):
@@ -268,7 +326,7 @@ class SpectralWaveData(object):
         >>> print("Stream function at (x,y,z) = ", swd.stream(x,y,z))
 
         """
-        res = swdlib.swd_api_stream(self.obj, x, y, z)
+        res = swdlib.swd_api_stream(self.ctypes_object, x, y, z)
         return res
 
     def phi_t(self, x, y, z):
@@ -295,7 +353,7 @@ class SpectralWaveData(object):
         >>> print("delta(phi)/delta(t) at (x,y,z) = ", swd.phi_t(x,y,z))
 
         """
-        res = swdlib.swd_api_phi_t(self.obj, x, y, z)
+        res = swdlib.swd_api_phi_t(self.ctypes_object, x, y, z)
         return res
 
     def grad_phi(self, x, y, z):
@@ -326,8 +384,8 @@ class SpectralWaveData(object):
         >>> print("velocity in z-dir = ", vel.z)
 
         """
-        res = swdlib.swd_api_grad_phi(self.obj, x, y, z)
-        return res      # res.x, res.y, res.z
+        res = swdlib.swd_api_grad_phi(self.ctypes_object, x, y, z)
+        return res  # res.x, res.y, res.z
 
     def grad_phi_2nd(self, x, y, z):
         """Calculates the 2nd order derivatives of the wave potential.
@@ -360,8 +418,8 @@ class SpectralWaveData(object):
         >>> print("phi_zz = ", res.zz)
 
         """
-        res = swdlib.swd_api_grad_phi_2nd(self.obj, x, y, z)
-        return res       # res.xx, res.xy, res.xz, res.yy, res.yz, res.zz
+        res = swdlib.swd_api_grad_phi_2nd(self.ctypes_object, x, y, z)
+        return res  # res.xx, res.xy, res.xz, res.yy, res.yz, res.zz
 
     def acc_euler(self, x, y, z):
         """Calculates the Euler acceleration (grad(phi_t)) at (x,y,z).
@@ -391,8 +449,8 @@ class SpectralWaveData(object):
         >>> print("Euler acceleration in z-dir = ", acc.z)
 
         """
-        res = swdlib.swd_api_acc_euler(self.obj, x, y, z)
-        return res      # res.x, res.y, res.z
+        res = swdlib.swd_api_acc_euler(self.ctypes_object, x, y, z)
+        return res  # res.x, res.y, res.z
 
     def acc_particle(self, x, y, z):
         """Calculates the particle acceleration at (x,y,z).
@@ -422,8 +480,8 @@ class SpectralWaveData(object):
         >>> print("Particle acceleration in z-dir = ", acc.z)
 
         """
-        res = swdlib.swd_api_acc_particle(self.obj, x, y, z)
-        return res      # res.x, res.y, res.z
+        res = swdlib.swd_api_acc_particle(self.ctypes_object, x, y, z)
+        return res  # res.x, res.y, res.z
 
     def elev(self, x, y):
         """Calculates the wave elevation at (x,y). It is
@@ -449,7 +507,7 @@ class SpectralWaveData(object):
         >>> print("Wave elevation at (x,y) = ", swd.elev(x,y))
 
         """
-        res = swdlib.swd_api_elev(self.obj, x, y)
+        res = swdlib.swd_api_elev(self.ctypes_object, x, y)
         return res
 
     def elev_t(self, x, y):
@@ -476,7 +534,7 @@ class SpectralWaveData(object):
         >>> print("Time derivative of elevation at (x,y) = ", swd.elev_t(x,y))
 
         """
-        res = swdlib.swd_api_elev_t(self.obj, x, y)
+        res = swdlib.swd_api_elev_t(self.ctypes_object, x, y)
         return res
 
     def grad_elev(self, x, y):
@@ -508,8 +566,8 @@ class SpectralWaveData(object):
         0.0
 
         """
-        res = swdlib.swd_api_grad_elev(self.obj, x, y)
-        return res      # res.x, res.y, res.z=0
+        res = swdlib.swd_api_grad_elev(self.ctypes_object, x, y)
+        return res  # res.x, res.y, res.z=0
 
     def grad_elev_2nd(self, x, y):
         """Calculates the 2nd order gradients of the wave elevations. The gradients
@@ -539,8 +597,8 @@ class SpectralWaveData(object):
         >>> print("elvation_yy = ", res.yy)
 
         """
-        res = swdlib.swd_api_grad_elev_2nd(self.obj, x, y)
-        return res       # res.xx, res.xy, res.yy
+        res = swdlib.swd_api_grad_elev_2nd(self.ctypes_object, x, y)
+        return res  # res.xx, res.xy, res.yy
 
     def bathymetry(self, x, y):
         """Calculates the vertical distance from z=0 to the sea floor at (x, y).
@@ -564,7 +622,7 @@ class SpectralWaveData(object):
         >>> print("Local water depth at (x,y) = ", swd.bathymetry(x,y))
 
         """
-        res = swdlib.swd_api_bathymetry(self.obj, x, y)
+        res = swdlib.swd_api_bathymetry(self.ctypes_object, x, y)
         return res
 
     def bathymetry_nvec(self, x, y):
@@ -594,8 +652,8 @@ class SpectralWaveData(object):
         >>> print("n_z = ", nvec.z)  # Typical close to 1
 
         """
-        res = swdlib.swd_api_bathymetry_nvec(self.obj, x, y)
-        return res    # res.x, res.y, res.z
+        res = swdlib.swd_api_bathymetry_nvec(self.ctypes_object, x, y)
+        return res  # res.x, res.y, res.z
 
     def pressure(self, x, y, z):
         """Calculates the complete nonlinear Bernoulli-pressure (Const=0).
@@ -621,7 +679,7 @@ class SpectralWaveData(object):
         >>> print("Total pressure at (x,y,z) = ", swd.pressure(x,y,z))
 
         """
-        res = swdlib.swd_api_pressure(self.obj, x, y, z)
+        res = swdlib.swd_api_pressure(self.ctypes_object, x, y, z)
         return res
 
     def convergence(self, x, y, z, csv):
@@ -653,11 +711,12 @@ class SpectralWaveData(object):
         >>> swd.convergence(x, y, z, 'convergence_data_at_xyz.csv')
 
         """
-        swdlib.swd_api_convergence(self.obj, x, y, z, csv.encode('ascii'))
-        if swdlib.swd_api_error_raised(self.obj):
-            id = swdlib.swd_api_error_get_id(self.obj)
-            msg = swdlib.swd_api_error_get_msg(self.obj).decode()
-            swdlib.swd_api_error_clear(self.obj)  # To simplify safe recovery...
+        obj = self.ctypes_object
+        swdlib.swd_api_convergence(obj, x, y, z, str(csv).encode("ascii"))
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
             if id == 1001:
                 raise SwdFileCantOpenError(msg)
             else:
@@ -694,11 +753,12 @@ class SpectralWaveData(object):
         >>> swd.strip(tmin=850.0, tmax=950.0, file_swd='freak_wave_at_850_950.swd')
 
         """
-        swdlib.swd_api_strip(self.obj, tmin, tmax, file_swd.encode('ascii'))
-        if swdlib.swd_api_error_raised(self.obj):
-            id = swdlib.swd_api_error_get_id(self.obj)
-            msg = swdlib.swd_api_error_get_msg(self.obj).decode()
-            swdlib.swd_api_error_clear(self.obj)  # To simplify safe recovery...
+        obj = self.ctypes_object
+        swdlib.swd_api_strip(obj, tmin, tmax, str(file_swd).encode("ascii"))
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
             if id == 1001:
                 raise SwdFileCantOpenError(msg)
             elif id == 1003:
@@ -763,23 +823,42 @@ class SpectralWaveData(object):
         >>> print("Applied SWD-class = ", swd.get('class'))
 
         """
-        key_c = key.encode('ascii')
+        key_c = key.encode("ascii")
+        obj = self.ctypes_object
 
-        if key in ['file', 'file_swd', 'version', 'class', 'cid', 'prog', 'date']:
-            res = swdlib.swd_api_get_chr(self.obj, key_c).decode()
-        elif key in ['magic', 'grav', 'lscale', 'dt', 'dk', 'dkx', 'dky',
-                      'd', 'depth', 'tmax', 'lmin', 'lmax', 
-                      'sizex', 'sizey', 't0', 'x0', 'y0', 'beta', 'rho']:
-            res = swdlib.swd_api_get_real(self.obj, key_c)
-        elif key in ['dc_bias']:
-            res = swdlib.swd_api_get_bool(self.obj, key_c)
+        if key in ["file", "file_swd", "version", "class", "cid", "prog", "date"]:
+            res = swdlib.swd_api_get_chr(obj, key_c).decode()
+        elif key in [
+            "magic",
+            "grav",
+            "lscale",
+            "dt",
+            "dk",
+            "dkx",
+            "dky",
+            "d",
+            "depth",
+            "tmax",
+            "lmin",
+            "lmax",
+            "sizex",
+            "sizey",
+            "t0",
+            "x0",
+            "y0",
+            "beta",
+            "rho",
+        ]:
+            res = swdlib.swd_api_get_real(obj, key_c)
+        elif key in ["dc_bias"]:
+            res = swdlib.swd_api_get_bool(obj, key_c)
         else:
-            res = swdlib.swd_api_get_int(self.obj, key_c)
+            res = swdlib.swd_api_get_int(obj, key_c)
 
-        if swdlib.swd_api_error_raised(self.obj):
-            id = swdlib.swd_api_error_get_id(self.obj)
-            msg = swdlib.swd_api_error_get_msg(self.obj).decode()
-            swdlib.swd_api_error_clear(self.obj) # To simplify safe recovery...
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
             if id == 1004:
                 raise SwdInputValueError(msg)
             else:
@@ -803,10 +882,165 @@ class SpectralWaveData(object):
         None
 
         """
-        if hasattr(self, "obj"):
-            swdlib.swd_api_close(self.obj)
-            delattr(self, "obj")
-            # From now on the swdlib.swd_api_XXX methods will never be called because
-            # the argument self.obj does not exist. Consequently, e.g. swd.elev(...)
-            # will raise an AttributeError if such a method is called after swd.close().
-            # Hence, Illegal fatal memory access is avoided. Like OSError.
+        if self._ctypes_object is not None:
+            swdlib.swd_api_close(self._ctypes_object)
+            self._ctypes_object = None  # Mark as closed
+
+        # From now on the swdlib.swd_api_XXX methods will never be called because
+        # the argument self._ctypes_object is None. Consequently, e.g. swd.elev(...)
+        # will raise an SwdIsClosedError if such a method is called after swd.close().
+        # Hence, Illegal fatal memory access is avoided.
+
+    def elev_fft(self, nx_fft=-1, ny_fft=-1):
+        """Calculates the wave elevation at a regular FFT-grid with
+        dimensions (nx_fft, ny_fft). It is assumed that the current time has 
+        been set using the method :meth:`update_time`.
+
+        Parameters
+        ----------
+        nx_fft, ny_fft : int, optional
+            Output dimensions.
+
+        Returns
+        -------
+        ndarray
+            Wave elevation on a regular grid.
+
+        Raises
+        ------
+        SwdInputValueError
+            Invalid grid dimensions (nx_fft, ny_fft).
+
+        Examples
+        --------
+        
+
+        """
+        # get the fortran-array-object (see ISO_Fortran_binding.h/ISO_Fortran_binding.py)
+        obj = self.ctypes_object
+        CFI_obj = swdlib.swd_api_elev_fft(obj, nx_fft, ny_fft)
+
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
+            if id == 1004:
+                raise SwdInputValueError(msg)
+            else:
+                raise SwdError(msg)
+
+        # array dimensions
+        nx_out = CFI_obj.contents.dim[0].extent
+        ny_out = CFI_obj.contents.dim[1].extent
+
+        data_pointer = cast(CFI_obj.contents.base_addr, POINTER(c_double))
+        res = np.ctypeslib.as_array(data_pointer, shape=(ny_out, nx_out)).copy()
+
+        swdlib.swd_api_fft_deallocate(CFI_obj)
+        
+        return res.T
+
+    def grad_phi_fft(self, z, nx_fft=-1, ny_fft=-1):
+        """Calculates grad phi at a regular FFT-grid with
+        dimensions (nx_fft, ny_fft). It is assumed that the current time has 
+        been set using the method :meth:`update_time`.
+
+        Parameters
+        ----------
+        z : float
+            z-coordinate for calculation og grad phi.
+        nx_fft, ny_fft : int, optional
+            Output dimensions.
+
+        Returns
+        -------
+        3D ndarray
+            Grad phi = (u,v,w) on a regular grid.
+
+        Raises
+        ------
+        SwdInputValueError
+            Invalid grid dimensions (nx_fft, ny_fft).
+
+        Examples
+        --------
+        
+
+        """
+        # get the fortran-array-object (see ISO_Fortran_binding.h/ISO_Fortran_binding.py)
+        obj = self.ctypes_object
+        CFI_obj = swdlib.swd_api_grad_phi_fft(obj, z, nx_fft, ny_fft)
+
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
+            if id == 1004:
+                raise SwdInputValueError(msg)
+            else:
+                raise SwdError(msg)
+
+        # array dimensions
+        nx_out = CFI_obj.contents.dim[1].extent
+        ny_out = CFI_obj.contents.dim[2].extent
+
+        data_pointer = cast(CFI_obj.contents.base_addr, POINTER(c_double))
+        res = np.ctypeslib.as_array(data_pointer, shape=(ny_out, nx_out, 3)).copy()
+
+        swdlib.swd_api_fft_deallocate(CFI_obj)
+        
+        return np.swapaxes(res, 0, 2)
+
+    def xy_fft(self, nx_fft=-1, ny_fft=-1):
+        """Returns the x and y coordinates of the grid corresponding to the '
+        FFT-based routines *_fft called with the same nx_fft/nx_fft.
+
+        Parameters
+        ----------
+        nx_fft : int, optional
+            Number of grid points x-direction.
+        ny_fft : int, optional
+            Number of grid points y-direction.
+
+        Returns
+        -------
+        x_fft, y_fft 
+            ndarrays with x- and y-values on the FFT-grid.
+
+        Raises
+        ------
+        SwdInputValueError
+            Invalid grid dimensions nx_fft or ny_fft.
+
+        Examples
+        --------
+        
+
+        """
+        # get the fortran-array objects (see ISO_Fortran_binding.h/ISO_Fortran_binding.py)
+        obj = self.ctypes_object
+        CFI_obj_x = swdlib.swd_api_x_fft(obj, nx_fft, ny_fft)
+        CFI_obj_y = swdlib.swd_api_y_fft(obj, nx_fft, ny_fft)
+
+        if swdlib.swd_api_error_raised(obj):
+            id = swdlib.swd_api_error_get_id(obj)
+            msg = swdlib.swd_api_error_get_msg(obj).decode()
+            swdlib.swd_api_error_clear(obj)  # To simplify safe recovery...
+            if id == 1004:
+                raise SwdInputValueError(msg)
+            else:
+                raise SwdError(msg)
+
+        # array dimensions
+        nx_out = CFI_obj_x.contents.dim[0].extent
+        ny_out = CFI_obj_y.contents.dim[1].extent
+
+        d_point_x = cast(CFI_obj_x.contents.base_addr, POINTER(c_double))
+        d_point_y = cast(CFI_obj_y.contents.base_addr, POINTER(c_double))
+        res_x = np.ctypeslib.as_array(d_point_x, shape=(ny_out, nx_out)).copy()
+        res_y = np.ctypeslib.as_array(d_point_y, shape=(ny_out, nx_out)).copy()
+
+        swdlib.swd_api_fft_deallocate(CFI_obj_x)
+        swdlib.swd_api_fft_deallocate(CFI_obj_y)
+        
+        return res_x.T, res_y.T

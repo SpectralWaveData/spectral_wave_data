@@ -1,6 +1,10 @@
 # All the Fortran implementation source files except kind_values.f90
-# You need to define DIR_SRC_API_F before include()-ing this file
 set(SRC_CORE
+  ${DIR_SRC_API_F}/swd_fft_lib.f90
+  ${DIR_SRC_API_F}/swd_fft.f90
+  ${DIR_SRC_API_F}/hosm_h2_operator.f90
+  ${DIR_SRC_API_F}/multilayer_long_crested.f90
+  ${DIR_SRC_API_F}/spectral_wave_data_shape_1_or_2_impl_7.f90
   ${DIR_SRC_API_F}/open_swd_file.F90
   ${DIR_SRC_API_F}/spectral_interpolation.f90
   ${DIR_SRC_API_F}/spectral_wave_data.f90
@@ -14,11 +18,28 @@ set(SRC_CORE
   ${DIR_SRC_API_F}/spectral_wave_data_shape_4_impl_2.f90
   ${DIR_SRC_API_F}/spectral_wave_data_shape_5_impl_1.f90
   ${DIR_SRC_API_F}/spectral_wave_data_shape_6_impl_1.f90
+  ${DIR_SRC_API_F}/spectral_wave_data_shape_7_impl_1.f90
   ${DIR_SRC_API_F}/swd_write_shape_1_or_2.f90
   ${DIR_SRC_API_F}/swd_write_shape_3.f90
   ${DIR_SRC_API_F}/swd_write_shape_4_or_5.f90
   ${DIR_SRC_API_F}/swd_write_shape_6.f90
-  ${DIR_SRC_API_F}/swd_version.f90)
+  ${DIR_SRC_API_F}/swd_write_shape_7.f90
+  ${DIR_SRC_API_F}/swd_version.f90
+)
+
+# You need to define DIR_THIRDPARTY before including swd_fft.cmake
+# so that it can locate the vendored PocketFFT sources.
+set(DIR_THIRDPARTY ${DIR_SRC_API_F}/../../thirdparty)
+
+# Include the shared FFT helper functions:
+# * swd_fft_define_sources(source_list_variable)
+# * swd_fft_enable_for_target(target)
+# Call the last one on every library/executable using SWD's FFT lib.
+include(${CMAKE_CURRENT_LIST_DIR}/swd_fft.cmake)
+
+# Add the FFT backend sources to the core source list.
+swd_fft_define_sources(SRC_FFT)
+list(APPEND SRC_CORE ${SRC_FFT})
 
 # Bundle the Intel compiler libraries when compiling shared libraries
 if (CMAKE_Fortran_COMPILER_ID STREQUAL "Intel")
